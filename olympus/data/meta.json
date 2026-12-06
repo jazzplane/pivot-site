@@ -1,0 +1,58 @@
+{
+ "R": 3394000.0,
+ "lat0": 22.1,
+ "lon0": 222.4,
+ "levels": [
+  {
+   "file": "l0.png",
+   "n": 2048,
+   "cell": 400.0,
+   "x0": -279400.0,
+   "y0": -539400.0,
+   "hmin": -3255.0,
+   "hstep": 0.37328428392271307,
+   "hmax": 21207.185546875
+  },
+  {
+   "file": "l1.png",
+   "n": 2048,
+   "cell": 200.0,
+   "x0": -204700.0,
+   "y0": -204700.0,
+   "hmin": -2806.0,
+   "hstep": 0.3484003955424582,
+   "hmax": 20025.419921875
+  },
+  {
+   "file": "l2.png",
+   "n": 4096,
+   "cell": 40.0,
+   "x0": -81900.0,
+   "y0": -81900.0,
+   "hmin": -2981.0,
+   "hstep": 0.17400524290455482,
+   "hmax": 8421.43359375
+  }
+ ],
+ "zref": -2400.0,
+ "hmax": 21207.185546875,
+ "albedo": [
+  0.3062,
+  0.1683,
+  0.0665
+ ],
+ "track": {
+  "bx": -1800.0,
+  "by": -4400.0,
+  "az": 110.0,
+  "footElev": -1350,
+  "rimElev": 6612,
+  "rimDist": 17200
+ },
+ "sources": [
+  "HRSC+MOLA blended DEM v2, 200 m (USGS Astrogeology; Fergason et al. 2018)",
+  "MRO CTX stereo DTMs, 20 m (USGS Astrogeology Analysis Ready Data), 302 pairs",
+  "Mars Express HRSC orbit 0143 colour channels (ESA/DLR/FU Berlin) for surface reflectance"
+ ],
+ "ctxCoverage": 0.820412278175354
+}

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olympus Mons: the escarpment from the plain</title>
+<meta name="description" content="Stand on the lava plain below the north-west escarpment of Olympus Mons. Every pixel is a ray traced against measured Mars topography under a physically based dusty sky.">
+<style>
+  :root { --ink: #f3ebe2; --dim: #c9b9a8; --line: rgba(243,235,226,.16); --panel: rgba(22,15,11,.62); --accent: #e8a46b; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: #120c09; color: var(--ink);
+    font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; cursor: grab; }
+  canvas#gl:active { cursor: grabbing; }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; color: var(--dim); letter-spacing: .02em; }
+  .panel { position: fixed; background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--line); border-radius: 10px; opacity: 0; transition: opacity .5s; }
+  body.ready .panel { opacity: 1; } body.bare .panel:not(#bar) { display: none; }
+  body.bare #bar .hideable { display: none; }
+  #info { top: 14px; left: 14px; width: 292px; padding: 14px 16px 12px; }
+  h1 { font: 600 17px/1.2 ui-serif, Georgia, serif; margin: 0 0 2px; letter-spacing: .01em; text-wrap: balance; }
+  .sub { color: var(--dim); margin: 0 0 12px; font-size: 12px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
+  dt { color: var(--dim); } dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  dd.big { font-size: 20px; font-weight: 600; color: var(--accent); line-height: 1.15; }
+  dd.note { grid-column: 1 / -1; text-align: left; color: var(--dim); font-size: 12px; margin: -2px 0 4px; }
+  #mapbox { top: 14px; right: 14px; padding: 8px; }
+  #map { width: 190px; height: 190px; display: block; border-radius: 6px; cursor: crosshair; }
+  #mapbox p { margin: 6px 2px 0; color: var(--dim); font-size: 11px; max-width: 190px; }
+  #bar { left: 14px; right: 14px; bottom: 14px; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: flex-end; }
+  label.sl { display: grid; gap: 2px; flex: 1 1 150px; min-width: 130px; }
+  label.sl span { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; }
+  label.sl b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; height: 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1 1 100%; }
+  button { font: inherit; color: var(--ink); background: rgba(243,235,226,.08); border: 1px solid var(--line);
+    border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+  button:hover { background: rgba(243,235,226,.16); } button.pri { background: var(--accent); color: #23140a; border-color: transparent; font-weight: 600; }
+  label.ck { color: var(--dim); display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; }
+  .sp { flex: 1; }
+  a { color: var(--accent); }
+  @media (max-width: 760px) { #mapbox { display: none; } #info { width: auto; right: 14px; padding: 10px 12px; }
+    #info .sub, #info .opt { display: none; } label.sl { flex-basis: 40%; } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="load">Loading Mars topography…</div>
+
+<section class="panel" id="info">
+  <h1>Olympus Mons, north-west escarpment</h1>
+  <p class="sub">Standing on the lava plain at 22°N, 222°E. True scale, no vertical exaggeration.</p>
+  <dl>
+    <dt>Distance to the wall's foot</dt><dd class="big" id="r-dist">–</dd>
+    <dt>Skyline ahead</dt><dd class="big" id="r-sky">–</dd>
+    <dd class="note" id="r-skyd"></dd>
+    <dt class="opt">Ground here</dt><dd class="opt" id="r-elev">–</dd>
+    <dt class="opt">Smooth-planet horizon</dt><dd class="opt" id="r-hor">–</dd>
+    <dt class="opt">Sun</dt><dd class="opt" id="r-sun">–</dd>
+  </dl>
+</section>
+
+<section class="panel" id="mapbox">
+  <canvas id="map" width="380" height="380"></canvas>
+  <p>410 km across. Click to stand anywhere; drag the view to look around.</p>
+</section>
+
+<section class="panel" id="bar">
+  <div class="row">
+    <button class="pri" id="b-play">Play approach</button>
+    <span class="hideable" style="display:contents">
+    <button data-preset='{"d":190,"eye":1.7,"fov":14}'>190 km: first sight</button>
+    <button data-preset='{"d":80,"eye":1.7,"fov":40}'>80 km</button>
+    <button data-preset='{"d":30,"eye":1.7,"fov":40}'>30 km</button>
+    <button data-preset='{"d":10,"eye":1.7,"fov":50,"pitch":9}'>10 km</button>
+    <button data-preset='{"d":1.5,"eye":1.7,"fov":60,"pitch":14}'>At the foot</button>
+    <button data-preset='{"d":60,"eye":6000,"fov":45,"pitch":-2}'>6 km up</button>
+    <label class="ck"><input type="checkbox" id="c-detail" checked> sub-grid surface texture</label>
+    <label class="ck"><input type="checkbox" id="c-ruler"> 8 km ruler</label>
+    <label class="ck"><input type="checkbox" id="c-clay"> bare geometry</label>
+    </span>
+    <span class="sp"></span>
+    <button id="b-hide" title="Hide or show the panels">Panels</button>
+  </div>
+  <label class="sl hideable"><span>Distance to wall <b id="v-d"></b></span><input type="range" id="s-d" min="0" max="1000" step="1"></label>
+  <label class="sl hideable"><span>Eye height <b id="v-eye"></b></span><input type="range" id="s-eye" min="0" max="1000" step="1"></label>
+  <label class="sl hideable"><span>Local solar time <b id="v-lt"></b></span><input type="range" id="s-lt" min="375" max="1065" step="1"></label>
+  <label class="sl hideable"><span>Season <b id="v-ls"></b></span><input type="range" id="s-ls" min="0" max="359" step="1"></label>
+  <label class="sl hideable"><span>Dust in the air <b id="v-tau"></b></span><input type="range" id="s-tau" min="0" max="1000" step="1"></label>
+  <label class="sl hideable"><span>Field of view <b id="v-fov"></b></span><input type="range" id="s-fov" min="40" max="900" step="1"></label>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
