@@ -16,9 +16,9 @@ const DUST = {
 
 const state = {
   d: 30, eye: 1.7, yaw: 0, pitch: 5, fov: 40, lt: 13.5, ls: 270, tau: 0.25,
-  detail: 1, mode: 0, vex: 1, ev: 0, ruler: 0, free: false, mx: 0, my: 0,
+  detail: 1, mode: 0, vex: 1, ev: 0, ruler: 0, free: false, mx: 0, my: 0, look: null, photo: 1, blur: 0, seed: 0, grain: 1.6,
 };
-let meta, levels = [], R = 3394000, prog, blit, quad, accum = null, lut = null, lutKey = '';
+let meta, levels = [], photos = [], R = 3394000, prog, blit, quad, accum = null, lut = null, lutKey = '';
 let frameN = 0, lastInput = 0, moveScale = 0.5, raf = 0, playing = null, cam = null;
 
 // ------------------------------------------------------------------ terrain on the CPU (camera placement, readouts)
@@ -36,10 +36,16 @@ function inside(L, x, y) {
   return t * t * (3 - 2 * t);
 }
 function ground(x, y) {
-  const [L0, L1, L2] = levels, w2 = inside(L2, x, y);
+  const [L0, L1, L2, LG] = levels, w2 = inside(L2, x, y);
   if (w2 >= 1) return levelH(L2, x, y) * state.vex;
   const w1 = inside(L1, x, y);
-  let h = w1 >= 1 ? levelH(L1, x, y) : levelH(L0, x, y);
+  let h;
+  if (w1 >= 1) h = levelH(L1, x, y);
+  else {
+    const w0 = inside(L0, x, y);
+    h = w0 >= 1 ? levelH(L0, x, y) : levelH(LG, x, y);
+    if (w0 > 0 && w0 < 1) h += (levelH(L0, x, y) - h) * w0;
+  }
   if (w1 > 0 && w1 < 1) h += (levelH(L1, x, y) - h) * w1;
   if (w2 > 0) h += (levelH(L2, x, y) - h) * w2;
   return h * state.vex;
@@ -61,6 +67,7 @@ function localFrame(p) {
 }
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = a => { const l = Math.hypot(...a); return a.map(c => c / l); };
 
 // Sun direction at the site from season (Ls) and local true solar time
 function sunVector() {
@@ -87,8 +94,11 @@ function updateCamera() {
   const g = ground(state.mx, state.my), alt = g + state.eye;
   const p = worldFromMap(state.mx, state.my, alt), F = localFrame(p);
   const y = state.yaw * D2R, pt = state.pitch * D2R;
-  const fwd = [0, 1, 2].map(i => Math.cos(pt) * (Math.sin(y) * F.ex[i] + Math.cos(y) * F.ey[i]) + Math.sin(pt) * F.up[i]);
-  const right = [0, 1, 2].map(i => Math.cos(y) * F.ex[i] - Math.sin(y) * F.ey[i]);
+  let fwd = [0, 1, 2].map(i => Math.cos(pt) * (Math.sin(y) * F.ex[i] + Math.cos(y) * F.ey[i]) + Math.sin(pt) * F.up[i]);
+  let right = [0, 1, 2].map(i => Math.cos(y) * F.ex[i] - Math.sin(y) * F.ey[i]);
+  if (state.look) {                       // aim at a map point [x, y, altitude] instead (used by the film script)
+    const L = worldFromMap(...state.look); fwd = norm([0, 1, 2].map(i => L[i] - p[i])); right = norm(cross(fwd, F.up));
+  }
   cam = { p, fwd, right, upv: cross(right, fwd), up: F.up, ground: g, alt };
 }
 
@@ -134,6 +144,19 @@ async function loadLevel(L, unit) {
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   return { ...L, rg, tex };
 }
+// photo textures (JPEG, values = reflectance ratio / 2)
+async function loadPhoto(P, unit) {
+  const blob = await (await fetch('data/' + P.file)).blob();
+  let bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  if (bmp.width > max) bmp = await createImageBitmap(bmp, { resizeWidth: max, resizeHeight: max, resizeQuality: 'high' });
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, bmp); bmp.close();
+  gl.generateMipmap(gl.TEXTURE_2D);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  return { ...P, tex };
+}
 function floatTex(unit, w, h, data, old) {
   const tex = old || gl.createTexture();
   gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -177,7 +200,7 @@ function updateAtmosphere(sun) {
 let lut_tJ = null, lut_tE = null;
 
 // ------------------------------------------------------------------ drawing
-const QUALITY = { move: { rel: 0.008, steps: 700, na: 10, sh: 40 }, still: { rel: 0.004, steps: 1400, na: 16, sh: 72 }, best: { rel: 0.002, steps: 2800, na: 28, sh: 110 } };
+const QUALITY = { move: { rel: 0.008, steps: 700, na: 10, sh: 40, blur: 1 }, still: { rel: 0.004, steps: 1400, na: 16, sh: 72 }, best: { rel: 0.002, steps: 2800, na: 28, sh: 110 } };
 function halton(i, b) { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }
 
 function drawScene(w, h, q, n, strip) {
@@ -193,7 +216,7 @@ function drawScene(w, h, q, n, strip) {
   gl.uniform1f(u.uTanF, tanF); gl.uniform1f(u.uPix, 2 * tanF / h);
   gl.uniform1f(u.uR, R); gl.uniform1f(u.uHmaxT, meta.hmax * state.vex + 50);
   levels.forEach((L, i) => {
-    gl.uniform1i(u['uH' + i], i);
+    gl.uniform1i(u['uH' + i], i < 3 ? i : 5);
     gl.uniform4f(u['uL' + i], L.x0, L.y0, L.cell, L.n); gl.uniform2f(u['uE' + i], L.hmin, L.hstep);
   });
   gl.uniform3fv(u.uSun, sun.v);
@@ -204,7 +227,14 @@ function drawScene(w, h, q, n, strip) {
   gl.uniform3fv(u.uAlb, meta.albedo); gl.uniform1f(u.uExpo, expo);
   gl.uniform1f(u.uStepRel, q.rel); gl.uniform1i(u.uMaxSteps, q.steps); gl.uniform1i(u.uNA, q.na); gl.uniform1i(u.uShSteps, q.sh);
   gl.uniform1f(u.uDetail, state.detail); gl.uniform1f(u.uAlpha, 1 / (n + 1)); gl.uniform1f(u.uVex, state.vex);
-  gl.uniform1i(u.uMode, state.mode);
+  gl.uniform1i(u.uMode, state.mode); gl.uniform1f(u.uBlur, Math.max(state.blur, q.blur || 0));   // while the view is moving, stones and fine grain are skipped
+  gl.uniform1f(u.uSeed, (state.seed + n * 0.618) % 1); gl.uniform1f(u.uGrain, state.grain);
+  ['CG', 'C0', 'C2'].forEach((k, i) => {
+    const P = photos[i]; gl.uniform1i(u['u' + k], 7 + i);
+    // the 232 m Viking tone is mostly relief shading, useful from the air; near the ground it fades back
+    const near = i === 1 ? 0.3 + 0.7 * Math.min(Math.max((cam.alt - cam.ground - 2000) / 60000, 0), 1) : 1;
+    gl.uniform4f(u['u' + k + 'b'], P ? P.x0 : 0, P ? P.y0 : 0, P ? P.size : 1, P && state.photo && state.mode !== 1 ? P.strength * near : 0);
+  });
   if (state.ruler) {
     const t = meta.track, base = ground(t.bx, t.by), pb = worldFromMap(t.bx, t.by, base), F = localFrame(pb);
     const dist = Math.hypot(pb[0] - cam.p[0], pb[1] - cam.p[1], pb[2] - cam.p[2]);
@@ -277,11 +307,11 @@ const seasonName = ls => ['northern spring', 'northern summer', 'northern autumn
 
 const logMap = (lo, hi) => ({ to: v => Math.log(v / lo) / Math.log(hi / lo) * 1000, from: s => lo * Math.pow(hi / lo, s / 1000) });
 const SL = {
-  d: { ...logMap(0.5, 230), key: 'd' }, eye: { ...logMap(1.7, 40000), key: 'eye' },
+  d: { ...logMap(0.5, 230), key: 'd' }, eye: { ...logMap(1.7, 400000), key: 'eye' },
   lt: { to: v => v * 60, from: s => s / 60, key: 'lt' }, ls: { to: v => v, from: s => +s, key: 'ls' },
   tau: { ...logMap(0.1, 3), key: 'tau' }, fov: { to: v => v * 10, from: s => s / 10, key: 'fov' },
 };
-function syncSliders() { for (const k in SL) $('s-' + k).value = SL[k].to(state[k]); $('c-detail').checked = state.detail > 0; $('c-clay').checked = state.mode === 1; $('c-ruler').checked = !!state.ruler; }
+function syncSliders() { for (const k in SL) $('s-' + k).value = SL[k].to(state[k]); $('c-detail').checked = state.detail > 0; $('c-photo').checked = !!state.photo; $('c-clay').checked = state.mode === 1; $('c-ruler').checked = !!state.ruler; }
 function faceWall() { state.yaw = meta.track.az; }
 function bindUI() {
   for (const k in SL) $('s-' + k).addEventListener('input', e => {
@@ -291,6 +321,7 @@ function bindUI() {
   });
   $('c-detail').addEventListener('change', e => { state.detail = e.target.checked ? 1 : 0; touch(); });
   $('c-clay').addEventListener('change', e => { state.mode = e.target.checked ? 1 : 0; touch(); });
+  $('c-photo').addEventListener('change', e => { state.photo = e.target.checked ? 1 : 0; touch(); });
   $('c-ruler').addEventListener('change', e => { state.ruler = e.target.checked ? 1 : 0; touch(); });
   document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
     stopPlay(); Object.assign(state, { free: false, pitch: 4 }, JSON.parse(b.dataset.preset)); faceWall(); syncSliders(); touch();
@@ -306,7 +337,7 @@ function bindUI() {
       const [a, b] = [...pts.values()], dd = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
       if (pinch) state.fov = Math.min(90, Math.max(4, state.fov * pinch / dd)); pinch = dd; syncSliders();
     } else if (drag) {
-      state.yaw -= (e.clientX - drag.x) * k; state.pitch = Math.max(-60, Math.min(85, state.pitch + (e.clientY - drag.y) * k));
+      state.yaw -= (e.clientX - drag.x) * k; state.pitch = Math.max(-89, Math.min(85, state.pitch + (e.clientY - drag.y) * k));
       drag = { x: e.clientX, y: e.clientY };
     }
     touch();
@@ -371,7 +402,11 @@ async function boot() {
       say(`Loading Mars topography ${i + 1}/${meta.levels.length}…`);
       const L = meta.levels[i];
       if (L.n > max) throw new Error('GPU texture limit too small for the terrain tiles.');
-      levels.push(await loadLevel(L, i));
+      levels.push(await loadLevel(L, i < 3 ? i : 5));
+    }
+    for (let i = 0; i < (meta.photos || []).length; i++) {
+      say(`Loading orbital photographs ${i + 1}/${meta.photos.length}…`);
+      photos.push(await loadPhoto(meta.photos[i], 7 + i));
     }
     say('Compiling renderer…'); await new Promise(r => setTimeout(r, 30));
     prog = program(VERT, FRAG); blit = program(VERT, BLIT);
@@ -384,7 +419,7 @@ async function boot() {
   } catch (e) { $('load').textContent = 'Could not start: ' + e.message; console.error(e); }
 }
 function readHash() {
-  for (const kv of location.hash.slice(1).split('&')) { const [k, v] = kv.split('='); if (k in state && v !== undefined) state[k] = k === 'free' ? v === 'true' : +v; }
+  for (const kv of location.hash.slice(1).split('&')) { const [k, v] = kv.split('='); if (k in state && k !== 'look' && v !== undefined) state[k] = k === 'free' ? v === 'true' : +v; }
 }
 
 // Offline stills: OM.still({w,h,samples,quality,...state}) renders in strips and resolves when done.
@@ -396,6 +431,7 @@ window.OM = {
     Object.assign(state, st); if (o.yaw === undefined && !o.keepYaw) faceWall();
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; canvas.width = w; canvas.height = h;
     ensureAccum(w, h); updateCamera();
+    if (!samples) return null;            // camera only: lets a script project points without re-rendering
     const S = 40; let sun;
     for (let n = 0; n < samples; n++) for (let y = 0; y < h; y += S) {
       sun = drawScene(w, h, QUALITY[quality], n, [y, Math.min(S, h - y)]); gl.finish();
@@ -405,6 +441,33 @@ window.OM = {
     const sk = skyline();
     return { cam: { ground: cam.ground, alt: cam.alt, mx: state.mx, my: state.my }, sun: { el: sun.el, az: sun.az }, skyline: sk };
   },
-  ground, trackPos, skylineAt() { updateCamera(); return skyline(); },
+  ground, trackPos, worldFromMap, skylineAt() { updateCamera(); return skyline(); },
+  get meta() { return meta; },
+  // inverse of worldFromMap: world point -> [map x, map y, altitude]
+  mapFromWorld(p) {
+    const q = p[0] * p[0] + p[1] * p[1], zr = p[2] + R, s = Math.sqrt(q), k = s > 1e-3 ? R * Math.atan2(s, zr) / s : 1;
+    return [p[0] * k, p[1] * k, Math.sqrt(q + zr * zr) - R];
+  },
+  // map point reached by looking from (mx, my, alt) along yaw/pitch for dist metres
+  aim(mx, my, alt, yaw, pitch, dist) {
+    const p = worldFromMap(mx, my, alt), F = localFrame(p), y = yaw * D2R, pt = pitch * D2R;
+    return this.mapFromWorld([0, 1, 2].map(i => p[i] + dist * (Math.cos(pt) * (Math.sin(y) * F.ex[i] + Math.cos(y) * F.ey[i]) + Math.sin(pt) * F.up[i])));
+  },
+  // is the map point visible from the last still's camera, or hidden behind terrain?
+  visible(mx, my, alt) {
+    const P = worldFromMap(mx, my, alt);
+    for (let k = 1; k < 240; k++) {
+      const f = k / 240, m = this.mapFromWorld([0, 1, 2].map(i => cam.p[i] + (P[i] - cam.p[i]) * f));
+      if (m[2] < ground(m[0], m[1]) - 2) return false;
+    }
+    return true;
+  },
+  // screen position of a map point at altitude alt for the last rendered still: [x, y, depth]
+  project(mx, my, alt) {
+    const P = worldFromMap(mx, my, alt), v = [0, 1, 2].map(i => P[i] - cam.p[i]), z = dot(v, cam.fwd);
+    const tanF = Math.tan(state.fov * D2R / 2), w = canvas.width, h = canvas.height;
+    return [(dot(v, cam.right) / (z * tanF * w / h) + 1) * w / 2, (1 - dot(v, cam.upv) / (z * tanF)) * h / 2, z];
+  },
+  camInfo() { return { p: cam.p, alt: cam.alt, ground: cam.ground, mx: state.mx, my: state.my }; },
 };
 boot();

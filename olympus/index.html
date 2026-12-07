@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Olympus Mons: the escarpment from the plain</title>
-<meta name="description" content="Stand on the lava plain below the north-west escarpment of Olympus Mons. Every pixel is a ray traced against measured Mars topography under a physically based dusty sky.">
+<meta name="description" content="Stand on the lava plain below the north-west escarpment of Olympus Mons. Every pixel is a ray traced against measured Mars topography, coloured by orbital photographs, under a physically based dusty sky.">
 <style>
   :root { --ink: #f3ebe2; --dim: #c9b9a8; --line: rgba(243,235,226,.16); --panel: rgba(22,15,11,.62); --accent: #e8a46b; }
   * { box-sizing: border-box; }
@@ -75,7 +75,9 @@
     <button data-preset='{"d":10,"eye":1.7,"fov":50,"pitch":9}'>10 km</button>
     <button data-preset='{"d":1.5,"eye":1.7,"fov":60,"pitch":14}'>At the foot</button>
     <button data-preset='{"d":60,"eye":6000,"fov":45,"pitch":-2}'>6 km up</button>
-    <label class="ck"><input type="checkbox" id="c-detail" checked> sub-grid surface texture</label>
+    <button data-preset='{"d":345,"eye":300000,"fov":40,"pitch":-46}'>From orbit</button>
+    <label class="ck"><input type="checkbox" id="c-photo" checked> orbital photos</label>
+    <label class="ck"><input type="checkbox" id="c-detail" checked> soil and stones</label>
     <label class="ck"><input type="checkbox" id="c-ruler"> 8 km ruler</label>
     <label class="ck"><input type="checkbox" id="c-clay"> bare geometry</label>
     </span>

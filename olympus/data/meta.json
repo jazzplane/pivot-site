@@ -32,6 +32,16 @@
    "hmin": -2981.0,
    "hstep": 0.17400524290455482,
    "hmax": 8421.43359375
+  },
+  {
+   "file": "lg.png",
+   "n": 3072,
+   "cell": 1800.0,
+   "x0": -2763900.0,
+   "y0": -2763900.0,
+   "hmin": -5939.0,
+   "hstep": 0.4137461137178607,
+   "hmax": 21174.8515625
   }
  ],
  "zref": -2400.0,
@@ -50,9 +60,35 @@
   "rimDist": 17200
  },
  "sources": [
+  "MOLA MEGDR gridded topography, 128 and 16 px/deg (NASA/GSFC; Smith et al. 2001)",
   "HRSC+MOLA blended DEM v2, 200 m (USGS Astrogeology; Fergason et al. 2018)",
-  "MRO CTX stereo DTMs, 20 m (USGS Astrogeology Analysis Ready Data), 302 pairs",
+  "MRO CTX stereo DTMs and orthoimages, 20 m (NASA/JPL/MSSS; USGS Astrogeology Analysis Ready Data), 302 pairs",
+  "Viking Orbiter global colour mosaic 925 m and MDIM 2.1 mosaic 232 m (USGS Astrogeology)",
   "Mars Express HRSC orbit 0143 colour channels (ESA/DLR/FU Berlin) for surface reflectance"
  ],
- "ctxCoverage": 0.820412278175354
+ "ctxCoverage": 0.820412278175354,
+ "photos": [
+  {
+   "file": "cg.jpg",
+   "x0": -2764800.0,
+   "y0": -2764800.0,
+   "size": 5529600.0,
+   "strength": 1.0
+  },
+  {
+   "file": "c0.jpg",
+   "x0": -279600.0,
+   "y0": -539600.0,
+   "size": 819200.0,
+   "strength": 0.8
+  },
+  {
+   "file": "c2.jpg",
+   "x0": -81920.0,
+   "y0": -81920.0,
+   "size": 163840.0,
+   "strength": 1.25
+  }
+ ],
+ "ctxPhotoCoverage": 0.75
 }
