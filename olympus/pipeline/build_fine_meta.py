@@ -12,6 +12,8 @@ for k in ("l3", "l4"):
 for p in meta["photos"]:
     if Image.open(f"{OUT}/{p['file']}").mode == "L": p["gray"] = True
 meta["fine"] = hi
+# approach line: heading 190 deg across the northern plain to the foot of the north scarp, ending beside the cliff bands
+meta["track"] = dict(bx=72170.0, by=72340.0, az=190.0, footElev=-1170, rimElev=7222, rimDist=20400)
 # a 2 km sample of the relief recovered from HiRISE on the plain, made periodic, for the plain outside the HiRISE strips
 z = np.load(S + "/work/hi/l4.npy"); b = np.load(S + "/work/hi/l4_base.npy"); d = z - G(z, 10.0)     # relief below ~125 m wavelength
 cov = np.load(S + "/work/hi/c4_cov.npy")                                                           # 1024^2 mask (south-up), 8 m

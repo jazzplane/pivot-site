@@ -3,10 +3,15 @@
 // overlays is projected from the same map coordinates and camera as the render.
 window.FILM = (() => {
   const OM = window.OM, M = OM.meta, T = M.track, D2R = Math.PI / 180;
-  const LT = 12.6, LS = 270, TAU = 0.25, YAW = T.az;
+  const SITE = new URLSearchParams(location.search).get('site') || '';
+  const ECHUS = { d: 8, pitch: 10, fov: 40, lt: 12.5, ls: 270, lines: ['Echus Chasma'], rulerKm: 4 };
+  const LT = SITE ? ECHUS.lt : 9.0, LS = SITE ? ECHUS.ls : 90, TAU = 0.25, YAW = T.az;
   const U = [Math.sin(YAW * D2R), Math.cos(YAW * D2R)], Nr = [U[1], -U[0]];      // along track, to the right of it
-  const SHOTS = { A: [0, 7], push: [7, 12], B: [12, 25], down: [25, 36], run: [36, 88], end: [88, 96] };
-  const DUR = SHOTS.end[1];
+  const SHOTS = { A: [0, 7], push: [7, 12], B: [12, 25], down: [25, 36], run: [36, 88], end: [88, 99], echus: [99, 109] };
+  const DUR = SHOTS.echus[1];
+  // the last shot is another place (Echus Chasma), rendered from its own terrain set: film.js loads ?site=echus for it
+  const siteAt = t => t >= SHOTS.echus[0] ? 'echus' : '';
+  const CLIFF = [71100, 73000, -780];                         // the tallest cliff band in the HiRISE stereo terrain (map m, elevation m)
   const D0 = 150, D1 = 2.5;                                  // approach: km from the wall's foot
   const CEN = [215e3, -200e3], SUMMIT = [235.8e3, -278.2e3]; // centre of the shield, highest point in the data
   const COMP = [                                             // true-scale comparisons, metres
@@ -34,7 +39,7 @@ window.FILM = (() => {
 
   // --- cameras
   const camA = { d: 1100, alt: 1.3e6, look: [170e3, -160e3, 5e3], fov: 30 };
-  const camB = { d: 345, alt: 3.0e5, look: [-25e3, 2e3, 0], fov: 40 };
+  const camB = { d: 345, alt: 3.0e5, look: [76.5e3, 96.9e3, 0], fov: 40 };
   const pitchRun = e => 3 + 10.5 * e * e;
   // lens: long while the wall is far (a wide lens shrinks every mountain), widening as it fills the frame
   const FOVK = [[150, 14], [60, 14], [20, 22], [8, 30], [2.5, 38]];
@@ -45,7 +50,7 @@ window.FILM = (() => {
     const [mx, my] = OM.trackPos(c.d);
     return { free: true, mx, my, eye: c.alt - OM.ground(mx, my), look: c.look, fov: c.fov, yaw: YAW, pitch: 0, ruler: 0 };
   }
-  function shotAt(t) { for (const k in SHOTS) if (t < SHOTS[k][1]) return [k, t - SHOTS[k][0], (t - SHOTS[k][0]) / (SHOTS[k][1] - SHOTS[k][0])]; return ['end', 8, 1]; }
+  function shotAt(t) { for (const k in SHOTS) if (t < SHOTS[k][1]) return [k, t - SHOTS[k][0], (t - SHOTS[k][0]) / (SHOTS[k][1] - SHOTS[k][0])]; return ['echus', 10, 1]; }
   // pacing of the run: monotone cubic through (fraction of the shot, km to go), in log distance
   const KN = [[0, 150], [4 / 52, 140], [16 / 52, 80], [29 / 52, 28], [42 / 52, 8], [1, D1]].map(([f, d]) => [f, Math.log(d)]);
   const KM = (() => {
@@ -70,8 +75,13 @@ window.FILM = (() => {
       const alt = startAlt + (camB.alt - startAlt) * Math.pow(1 - s, 2.6) + (gAt(d) - gAt(D0)) * (1 - s) * 0;
       return { free: true, mx, my, eye: Math.max(alt - OM.ground(mx, my), 1.7), look: lerp3(camB.look, lookC, sst(Math.min(f * 1.25, 1))), fov: lerp(40, fovRun(D0), sst(Math.min(Math.max((f - 0.45) / 0.55, 0), 1))), yaw: YAW, pitch: 0, ruler: 0 };
     }
+    if (k === 'echus') return { key: 'echus', free: false, look: null, d: ECHUS.d, eye: 1.7, yaw: YAW, pitch: ECHUS.pitch, fov: ECHUS.fov, ruler: 0 };
+    if (k === 'end') {                                         // at the foot: hold, then pan to the cliff band beside the track
+      const tt = t - SHOTS.end[0], p = sst((tt - 1.2) / 4.6), [cx, cy] = OM.trackPos(D1), cyaw = Math.atan2(CLIFF[0] - cx, CLIFF[1] - cy) * 180 / Math.PI;
+      return { free: false, look: null, d: D1, eye: eyeAt(D1), yaw: lerp(YAW, ((cyaw + 360) % 360) - 2, p), pitch: lerp(pitchRun(1), 12.5, p), fov: lerp(fovRun(D1), 20, p), ruler: 0 };
+    }
     const [d, e] = k === 'run' ? runD(f) : [D1, 1];
-    return { key: k === 'end' ? 'end' : undefined, free: false, look: null, d, eye: eyeAt(d), yaw: YAW, pitch: pitchRun(e), fov: fovRun(d), ruler: 0 };
+    return { free: false, look: null, d, eye: eyeAt(d), yaw: YAW, pitch: pitchRun(e), fov: fovRun(d), ruler: 0 };
   }
 
   // --- drawing helpers
@@ -179,7 +189,7 @@ window.FILM = (() => {
     text('foot to rim', X(dr - 3) + 12 * K, (Y(zf) + Y(zr)) / 2 + 25 * K, { size: 14, weight: 400 });
     const yb = Y(zb) + 14 * K;
     line([[X(0), yb - 5 * K], [X(0), yb], [X(dr), yb], [X(dr), yb - 5 * K]], { width: 1.2, halo: false });
-    text(km(T.rimDist / 1000, 0) + ' km  ·  mean slope 25°  ·  steepest pitches 40–50°', (X(0) + X(dr)) / 2, yb + 20 * K, { size: 14, weight: 500, align: 'center' });
+    text(km(T.rimDist / 1000, 0) + ' km  ·  mean slope 22°  ·  cliff bands to 67°', (X(0) + X(dr)) / 2, yb + 20 * K, { size: 14, weight: 500, align: 'center' });
     // Earth, at the same scale, standing on the plain
     COMP.forEach((c, i) => {
       const d = [20.2, 15.2, 9.6, 4.6][i], xb = X(d), g = gAt(d);
@@ -193,26 +203,26 @@ window.FILM = (() => {
     approachLine(sst(ramp(tt, 0.6, 2.6)), ramp(tt, 0.4, 1.0) * lineOut, out);
     const a1 = ramp(tt, 3.0, 3.8) * out, a2 = ramp(tt, 4.6, 5.6) * out, a0 = ramp(tt, 0.3, 1.1) * out;
     text('THE APPROACH', 70 * K, 96 * K, { size: 20, weight: 600, color: ACC, alpha: a0, track: 0.22 });
-    text('North-west escarpment, 22°N 222°E', 68 * K, 142 * K, { size: 40, weight: 700, alpha: a0 });
-    text('We land on the lava plain 150 km out and travel east-south-east, straight at the wall.', 70 * K, 180 * K, { size: 22, weight: 400, alpha: a0 });
+    text('Northern escarpment, 23°N 224°E', 68 * K, 142 * K, { size: 40, weight: 700, alpha: a0 });
+    text('We land on the plain 150 km out and travel south, straight at the wall.', 70 * K, 180 * K, { size: 22, weight: 400, alpha: a0 });
     const f = P(T.bx, T.by, T.footElev), r = P(T.bx, T.by, T.footElev + (T.rimElev - T.footElev));
     const rim = PG(...onTrack(-T.rimDist / 1000));
     callout(rim, 120, -110, ['Rim of the escarpment', km((T.rimElev - T.footElev) / 1000, 2) + ' km above its foot'], a1, { color: ACC });
-    callout(PG(SUMMIT[0], SUMMIT[1]), 60, -70, ['Summit', '360 km beyond the wall'], a1 * 0.95);
+    callout(PG(SUMMIT[0], SUMMIT[1]), 330, -24, ['Summit', '370 km beyond the rim'], a1 * 0.95);
     sectionPanel(a2);
   }
   function hudAlt(alt, al) {
     text('ALTITUDE', 70 * K, H - 118 * K, { size: 17, weight: 600, color: ACC, alpha: al, track: 0.2 });
     text(alt >= 1000 ? km(alt / 1000, alt < 10000 ? 1 : 0) + ' km' : km(alt, 0) + ' m', 68 * K, H - 62 * K, { size: 54, weight: 700, alpha: al });
   }
-  function ruler(d, al) {
+  function ruler(d, al, NK = 8) {
     if (al <= 0.003) return;
     const [rx, ry] = RIMP, base = P(rx, ry, T.footElev), top = P(rx, ry, T.footElev + 8000), pxkm = Math.abs(base[1] - top[1]) / 8;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < NK; k++) {
       const a = P(rx, ry, T.footElev + k * 1000), b = P(rx, ry, T.footElev + (k + 1) * 1000);
       line([a, b], { color: k % 2 ? '#e2553a' : '#fffaf2', width: Math.max(3, Math.min(7, pxkm * 0.16 / K)), alpha: al, halo: k === 0 });
     }
-    for (let k = 0; k <= 8; k++) {
+    for (let k = 0; k <= NK; k++) {
       if (pxkm < 30 * K && k % 2) continue; if (pxkm < 15 * K && k % 4) continue;
       const a = P(rx, ry, T.footElev + k * 1000);
       line([[a[0] + 4 * K, a[1]], [a[0] + 12 * K, a[1]]], { width: 1.6, alpha: al });
@@ -263,27 +273,40 @@ window.FILM = (() => {
   }
   function overRun(d, f, sk) {
     hudRun(d, sk, ramp(f, 0.0, 0.03));
-    caption(['150 km out. The rim is already above the horizon, but 150 km of dusty air hides it.', 'Eye level, 2 m above the plain, through a long lens. Midday in northern winter, on a clear day.'], band(-d, -151, -150.5, -134, -128) * ramp(f, 0.005, 0.04));
+    caption(['150 km out. The rim is already above the horizon, but 150 km of dusty air hides it.', 'Eye level, 2 m above the plain, through a long lens. Morning in northern summer, on a clear day.'], band(-d, -151, -150.5, -134, -128) * ramp(f, 0.005, 0.04));
     caption(['The wall surfaces through the haze.', 'Still 100 km away.'], band(-d, -124, -119, -105, -101));
-    caption(['The summit is 360 km beyond that rim and 14.6 km higher.', 'From this plain it never comes into view.'], band(-d, -98, -94, -82, -78));
+    caption(['The summit is 370 km beyond that rim and 14 km higher.', 'From this plain it never comes into view.'], band(-d, -98, -94, -82, -78));
     ruler(d, band(-d, -76, -70, -27, -23));
     comparisons(band(-d, -67, -61, -32, -27));
     caption(['Earth, at true scale, standing at the distance of the rim'], band(-d, -65, -60, -34, -29));
-    caption(['Not a sheer cliff: a mountain front 8 km high.', 'Mean slope 25°, steepest pitches 40 to 50°.'], band(-d, -22, -20, -18.2, -17.4));
-    caption(['This stretch of plain was photographed by HiRISE at 25 cm per pixel.', 'The ground relief here is recovered from the shading in that image.'], band(-d, -17, -16.2, -12.4, -11.4));
+    caption(['Not a sheer cliff: a mountain front 8 km high.', 'Mean slope 22°. Its real cliffs are bands a few hundred metres high.'], band(-d, -22, -20, -18.2, -17.4));
+    caption(['Ahead, the foot of the wall was mapped in stereo by HiRISE.', 'From here on the ground is measured at 1 m.'], band(-d, -17, -16.2, -12.4, -11.4));
     ladder(ramp(-d, -11, -9.5));
     caption(['Each rung is one kilometre of climb.', 'El Capitan would fit between any two of them.'], band(-d, -9.3, -8.3, -4.2, -3.6));
   }
   function overEnd(tt) {
-    const al = ramp(tt, 0.6, 1.8);
+    const al = band(tt, 0.4, 1.2, 4.2, 5.0);
     ctx.save(); ctx.globalAlpha = al * 0.55; const g = ctx.createLinearGradient(0, H * 0.45, 0, H); g.addColorStop(0, 'rgba(15,9,5,0)'); g.addColorStop(1, 'rgba(15,9,5,1)'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.45, W, H * 0.55); ctx.restore();
-    text('OLYMPUS MONS  ·  NORTH-WEST ESCARPMENT', 70 * K, H - 250 * K, { size: 18, weight: 600, color: ACC, alpha: al, track: 0.2 });
-    text('7.96 km from foot to rim, in 17 km.', 68 * K, H - 196 * K, { size: 46, weight: 700, alpha: al });
+    text('OLYMPUS MONS  ·  NORTHERN ESCARPMENT', 70 * K, H - 250 * K, { size: 18, weight: 600, color: ACC, alpha: al, track: 0.2 });
+    text('8.4 km from foot to rim, in 20 km.', 68 * K, H - 196 * K, { size: 46, weight: 700, alpha: al });
     text("Earth's tallest mountain face, the Rupal Face of Nanga Parbat, is 4.6 km.", 70 * K, H - 156 * K, { size: 23, weight: 400, alpha: al });
-    const a2 = ramp(tt, 2.2, 3.4);
+    const a3 = band(tt, 6.0, 6.8, 10.2, 10.8);
+    if (a3 > 0.003) callout(P(CLIFF[0], CLIFF[1], CLIFF[2] + 60), -420, 150, ['A real cliff: 230 m high, 67° steep', 'the tallest sheer face in the HiRISE stereo terrain here'], a3);
+  }
+  function credits(a2) {
     text('Topography: MOLA (NASA/GSFC), HRSC and MOLA blended model and CTX stereo models (USGS Astrogeology, ESA/DLR/FU Berlin, NASA/JPL/MSSS).', 70 * K, H - 100 * K, { size: 16, weight: 400, alpha: a2, color: '#e9d6c0' });
     text('Surface colour and fine relief: Viking Orbiter, CTX and HiRISE photographs, calibrated to Mars Express HRSC. Sky: dust-scattering model, optical depth 0.25. Stones and soil grain are modelled.', 70 * K, H - 76 * K, { size: 16, weight: 400, alpha: a2, color: '#e9d6c0' });
     text('Rendered entirely in code, at true scale. No generated imagery.', 70 * K, H - 52 * K, { size: 16, weight: 600, alpha: a2 });
+  }
+
+  function overEchus(tt) {
+    const al = ramp(tt, 0.7, 1.6);
+    ctx.save(); ctx.globalAlpha = 0.55; const g = ctx.createLinearGradient(0, H * 0.5, 0, H); g.addColorStop(0, 'rgba(15,9,5,0)'); g.addColorStop(1, 'rgba(15,9,5,1)'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.5, W, H * 0.5); ctx.restore();
+    text('FOR COMPARISON  ·  ' + ECHUS.lines[0].toUpperCase(), 70 * K, 96 * K, { size: 18, weight: 600, color: ACC, alpha: al, track: 0.2 });
+    if (ECHUS.lines[1]) text(ECHUS.lines[1], 68 * K, 142 * K, { size: 40, weight: 700, alpha: al });
+    if (ECHUS.lines[2]) text(ECHUS.lines[2], 70 * K, 180 * K, { size: 22, weight: 400, alpha: al });
+    ruler(ECHUS.d, band(tt, 1.6, 2.4, 6.0, 6.8), ECHUS.rulerKm);
+    credits(ramp(tt, 5.6, 6.8));
   }
 
   async function frame(t, o = {}) {
@@ -307,13 +330,14 @@ window.FILM = (() => {
       else if (k === 'B') overB(tt, 1, 1);
       else if (k === 'down') { overB(20, 1 - ramp(f, 0, 0.1), 1 - ramp(f, 0.62, 0.86)); hudAlt(OM.camInfo().alt - gAt(D0), band(f, 0.06, 0.16, 0.93, 1.0)); }
       else if (k === 'run') { const [d] = runD(f); overRun(d, f, OM.skylineAt()); }
-      else { hudRun(D1, OM.skylineAt(), 1 - ramp(tt, 0.2, 1.2)); ladder(1 - ramp(tt, 0.4, 1.6)); overEnd(tt); }
-      // fade from and to black
-      const fb = Math.max(1 - ramp(t, 0, 1.2), ramp(t, DUR - 1.2, DUR));
+      else if (k === 'end') { hudRun(D1, OM.skylineAt(), 1 - ramp(tt, 0.2, 1.2)); ladder(1 - ramp(tt, 0.4, 1.6)); overEnd(tt); }
+      else overEchus(tt);
+      // fade from and to black, and dip to black between the two places
+      const cut = SHOTS.echus[0], fb = Math.max(1 - ramp(t, 0, 1.2), ramp(t, DUR - 1.2, DUR), 1 - Math.min(Math.abs(t - cut) / 0.6, 1));
       if (fb > 0) { ctx.globalAlpha = fb; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
       ctx.restore();
     }
     return cv.toDataURL(type, 0.96);
   }
-  return { frame, DUR, SHOTS, camAt };
+  return { frame, DUR, SHOTS, camAt, siteAt, SITE };
 })();

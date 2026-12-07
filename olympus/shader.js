@@ -139,7 +139,7 @@ float terrainHC(vec2 m, out float cell){
     if (wB >= 1.0){ cell = uL5.z; return bil(uH5, uL5, uE5, m)*uVex; }
   }
   float h = terrainBase(m, cell);
-  if (gDet > 0.0){
+  if (gDet > 0.0 && uLD.w > 0.0){
     float wd = gDet*(1.0 - max(wA, wB))*smoothstep(-700.0, -1200.0, h);   // the low plain only
     if (wd > 0.0){ h += wd*detailH(m); cell = min(cell, 4.0); }
   }

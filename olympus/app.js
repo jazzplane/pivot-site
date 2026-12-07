@@ -15,9 +15,11 @@ const DUST = {
 };
 
 const state = {
-  d: 20, eye: 1.7, yaw: 0, pitch: 5.5, fov: 22, lt: 12.6, ls: 270, tau: 0.25,
+  d: 20, eye: 1.7, yaw: 0, pitch: 5.5, fov: 22, lt: 9, ls: 90, tau: 0.25,
   detail: 1, mode: 0, vex: 1, ev: 0, ruler: 0, free: false, mx: 0, my: 0, look: null, photo: 1, fine: 1, blur: 0, seed: 0, grain: 1.6,
 };
+// ?site=name loads the terrain in data-name/ instead of data/ (same file layout)
+const SITE = (new URLSearchParams(location.search).get('site') || '').replace(/[^a-z0-9-]/g, ''), DATA = SITE ? `data-${SITE}/` : 'data/';
 const LUNIT = [0, 1, 2, 5, 10, 11], PUNIT = [7, 8, 9, 12, 13];   // texture units of the terrain levels and photo layers
 let meta, levels = [], photos = [], detail = null, R = 3394000, prog, blit, quad, accum = null, lut = null, lutKey = '';
 let frameN = 0, lastInput = 0, moveScale = 0.5, raf = 0, playing = null, cam = null;
@@ -153,7 +155,7 @@ function program(vs, fs) {
   return { p, u };
 }
 async function loadLevel(L, unit) {
-  const blob = await (await fetch('data/' + L.file)).blob();
+  const blob = await (await fetch(DATA + L.file)).blob();
   const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   const c = document.createElement('canvas'); c.width = c.height = L.n;
   const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
@@ -169,7 +171,7 @@ async function loadLevel(L, unit) {
 }
 // photo textures (JPEG, values = reflectance ratio / 2)
 async function loadPhoto(P, unit) {
-  const blob = await (await fetch('data/' + P.file)).blob();
+  const blob = await (await fetch(DATA + P.file)).blob();
   let bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   if (bmp.width > max) bmp = await createImageBitmap(bmp, { resizeWidth: max, resizeHeight: max, resizeQuality: 'high' });
@@ -352,7 +354,7 @@ function bindUI() {
   $('c-fine').addEventListener('change', e => { state.fine = e.target.checked ? 1 : 0; touch(); });
   $('c-ruler').addEventListener('change', e => { state.ruler = e.target.checked ? 1 : 0; touch(); });
   document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
-    stopPlay(); Object.assign(state, { free: false, pitch: 4 }, JSON.parse(b.dataset.preset)); faceWall(); syncSliders(); touch();
+    const pz = JSON.parse(b.dataset.preset); stopPlay(); Object.assign(state, { free: false, pitch: 4 }, pz); if (pz.yaw === undefined) faceWall(); syncSliders(); touch();
   }));
   $('b-play').addEventListener('click', () => playing ? stopPlay() : startPlay());
   $('b-hide').addEventListener('click', () => document.body.classList.toggle('bare'));
@@ -423,7 +425,7 @@ async function boot() {
   try {
     if (!gl) throw new Error('This page needs WebGL 2.');
     accum16 = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
-    meta = await (await fetch('data/meta.json')).json(); R = meta.R;
+    meta = await (await fetch(DATA + 'meta.json')).json(); R = meta.R;
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     const say = s => { $('load').textContent = s; };
     for (let i = 0; i < meta.levels.length; i++) {

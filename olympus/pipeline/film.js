@@ -14,7 +14,8 @@ const srv = http.createServer((q, r) => {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
   p.on('pageerror', e => console.log('[pageerror]', String(e).slice(0, 400)));
   p.on('console', m => { if (m.type() === 'error') console.log('[console]', m.text().slice(0, 300)); });
-  await p.goto(`http://localhost:${srv.address().port}/olympus/`);
+  const SITE = process.env.SITE || '';   // SITE=echus renders only the frames of that place, from its own terrain set
+  await p.goto(`http://localhost:${srv.address().port}/olympus/${SITE ? '?site=' + SITE : ''}`);
   await p.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 240000 });
   await p.addScriptTag({ path: path.join(__dirname, 'film_page.js') });
   const dur = await p.evaluate(() => window.FILM.DUR), N = Math.round(dur * fps);
@@ -23,6 +24,7 @@ const srv = http.createServer((q, r) => {
   for (let i = i0; i < i1; i += step) {
     const out = path.join(outDir, 'f' + String(i).padStart(5, '0') + '.jpg');
     if (fs.existsSync(out)) continue;
+    if (await p.evaluate(t => window.FILM.siteAt(t), i / fps) !== SITE) continue;
     const url = await p.evaluate(({ t, W, H, fps }) => window.FILM.frame(t, { w: W, h: H, fps }), { t: i / fps, W, H, fps });
     fs.writeFileSync(out + '.tmp', Buffer.from(url.split(',')[1], 'base64')); fs.renameSync(out + '.tmp', out);
     if (((i - i0) / step) % 25 === 0) console.log(i + '/' + N, ((Date.now() - t0) / 1000).toFixed(0) + 's');

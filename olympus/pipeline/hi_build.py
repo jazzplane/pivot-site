@@ -18,7 +18,10 @@ Image.MAX_IMAGE_PIXELS = None
 OUT = "/home/user/pivot-site/olympus/data"
 CFG = dict(
     wall=dict(lev="l3", tex="c3", n=4096, cell=5.0, cx=6500.0, cy=-7500.0, tn=8192, strips=["PSP_009238_2025_RED", "ESP_016174_2025_RED"], f=4, hp=25.0),
-    plain=dict(lev="l4", tex="c4", n=4096, cell=2.0, cx=-16200.0, cy=-200.0, tn=8192, strips=["ESP_011928_2025_RED", "ESP_027567_2025_RED"], f=4, hp=12.0))
+    plain=dict(lev="l4", tex="c4", n=4096, cell=2.0, cx=-16200.0, cy=-200.0, tn=8192, strips=["ESP_011928_2025_RED", "ESP_027567_2025_RED"], f=4, hp=12.0),
+    # north scarp: the HiRISE stereo terrain model DTEEC_003542_2035_005599_2035 (1 m posts) and its orthoimage
+    north=dict(lev="l3", tex="c3", n=4096, cell=4.0, cx=73000.0, cy=66000.0, tn=8192, strips=[], f=1, hp=25.0, dtm="NORTH_DTM", ortho="NORTH_ORTHO"),
+    foot=dict(lev="l4", tex="c4", n=4096, cell=2.0, cx=72000.0, cy=73600.0, tn=8192, strips=[], f=1, hp=12.0, dtm="NORTH_DTM", ortho="NORTH_ORTHO"))
 cfg = CFG[sys.argv[1]]; n, cell = cfg["n"], cfg["cell"]
 x0 = cfg["cx"] - (n - 1) / 2 * cell; y0 = cfg["cy"] - (n - 1) / 2 * cell
 REG = json.load(open(S + "/data/hirise/register.json"))
@@ -61,7 +64,8 @@ def sfs(z, C, m, c, s, hp, eps=0.35):
     return z + d * mf, mf
 
 # ---------- 1. stereo terrain + CTX shading at 20 m on a padded window ----------
-L2 = np.load(S + "/work/l2.npy"); P = 2048; pc = 20.0; px0 = cfg["cx"] - (P - 1) / 2 * pc; py0 = cfg["cy"] - (P - 1) / 2 * pc
+L2 = np.load(S + "/work/l2.npy"); pc = 20.0; P = 2048 if abs(cfg["cx"]) < 40000 else 1024
+px0 = min(cfg["cx"] - (P - 1) / 2 * pc, 81910.0 - P * pc - 20); py0 = min(cfg["cy"] - (P - 1) / 2 * pc, 81910.0 - P * pc - 20)   # stay inside the CTX tile
 PX, PY = grid(px0, py0, P, pc); z20 = sample_grid(L2, -81900.0, -81900.0, 40.0, PX, PY)
 c2 = c2_ratio(); i0 = int(round((px0 + 81910) / 20)); j0 = int(round((py0 + 81910) / 20)); C20 = c2[j0:j0 + P, i0:i0 + P] - 1; del c2
 m20 = (np.abs(C20) > 1e-3).astype(np.float32); m20 = (G(m20, 2) > 0.98).astype(np.float32)
@@ -85,6 +89,14 @@ for name in cfg["strips"]:
     print(f"{name}: cover {m.mean():.2f}, sun azimuth {az:.0f}, zenith {zen}, r={r:.2f}, relief rms {float(np.sqrt(((zs - z) ** 2)[mf > 0.5].mean())):.2f} m", flush=True)
     info[name] = dict(az=float(az), zen=int(zen), r=float(r), cover=float(m.mean())); np.save(f"{S}/work/hi/{cfg['lev']}_{name}_sun.npy", s)
 z = z + dsum / np.maximum(dw, 1.0)
+if cfg.get("dtm"):                                             # measured HiRISE stereo terrain, tied to the wider terrain at long wavelengths
+    d = strip_to_grid(cfg["dtm"], X, Y, 1, REG[cfg["dtm"]]["shift"], pre=cell / STRIPS[cfg["dtm"]]["res"] / 2.5); mk = (d > 0).astype(np.float32); hd = d - 10000.0
+    off = blur_big((z - hd) * mk, 400.0 / cell) / np.maximum(blur_big(mk, 400.0 / cell), 1e-3)
+    w = np.clip(G(mk, 60.0 / cell) * 2 - 1, 0, 1) * mk; print(f"HiRISE stereo terrain: cover {mk.mean():.2f}, offset to CTX stereo {float((off * mk).sum() / mk.sum()):.1f} m, rms difference after tie {float(np.sqrt((((hd + off - z) ** 2) * mk).sum() / mk.sum())):.1f} m", flush=True)
+    z = z * (1 - w) + (hd + off) * w; del d, hd, off
+    name = cfg["ortho"]; I = strip_to_grid(name, X, Y, 1, REG[name]["shift"], pre=cell / STRIPS[name]["res"] / 2.5); m = (I > 0).astype(np.float32) * (w > 0.99)
+    C = (I / np.maximum(blur_big(I, 150.0 / cell, m), 1e-6) - 1) * m; az, zen, r = fit_sun(C, z, cell, (20.0 / cell, 80.0 / cell), m)
+    print(f"{name}: sun azimuth {az:.0f}, shading vs terrain r={r:.2f}", flush=True); info[name] = dict(az=float(az), zen=int(zen), r=float(r), cover=float(m.mean())); np.save(f"{S}/work/hi/{cfg['lev']}_{name}_sun.npy", sunvec(az, zen)); del I, C
 for name in info:                                              # photo layer, divided by the shading the final terrain predicts
     s = np.load(f"{S}/work/hi/{cfg['lev']}_{name}_sun.npy"); sh = REG[name]["shift"]; res = STRIPS[name]["res"]
     I = strip_to_grid(name, TX, TY, cfg["f"], sh, pre=max(tc / res / 2.5, 0.0) if tc > res else 0.0); m = (I > 0).astype(np.float32)
