@@ -15,10 +15,11 @@ const DUST = {
 };
 
 const state = {
-  d: 30, eye: 1.7, yaw: 0, pitch: 5, fov: 40, lt: 14.75, ls: 270, tau: 0.25,
-  detail: 1, mode: 0, vex: 1, ev: 0, ruler: 0, free: false, mx: 0, my: 0, look: null, photo: 1, blur: 0, seed: 0, grain: 1.6,
+  d: 20, eye: 1.7, yaw: 0, pitch: 5.5, fov: 22, lt: 12.6, ls: 270, tau: 0.25,
+  detail: 1, mode: 0, vex: 1, ev: 0, ruler: 0, free: false, mx: 0, my: 0, look: null, photo: 1, fine: 1, blur: 0, seed: 0, grain: 1.6,
 };
-let meta, levels = [], photos = [], R = 3394000, prog, blit, quad, accum = null, lut = null, lutKey = '';
+const LUNIT = [0, 1, 2, 5, 10, 11], PUNIT = [7, 8, 9, 12, 13];   // texture units of the terrain levels and photo layers
+let meta, levels = [], photos = [], detail = null, R = 3394000, prog, blit, quad, accum = null, lut = null, lutKey = '';
 let frameN = 0, lastInput = 0, moveScale = 0.5, raf = 0, playing = null, cam = null;
 
 // ------------------------------------------------------------------ terrain on the CPU (camera placement, readouts)
@@ -35,9 +36,31 @@ function inside(L, x, y) {
   const t = Math.min(Math.max(Math.min(u, 1 - u, v, 1 - v) / 0.04, 0), 1);
   return t * t * (3 - 2 * t);
 }
+function detailH(x, y) {                 // the repeating sample of fine relief (see shader)
+  const D = detail, n = D.n, u = x / D.cell, v = y / D.cell, fu = Math.floor(u), fv = Math.floor(v), fx = u - fu, fy = v - fv;
+  const i = ((fu % n) + n) % n, j = ((fv % n) + n) % n, i1 = (i + 1) % n, j1 = (j + 1) % n;
+  const q = k => D.rg[2 * k] * 256 + D.rg[2 * k + 1];
+  const p = q(j * n + i), b = q(j * n + i1), c = q(j1 * n + i), d = q(j1 * n + i1);
+  return D.hmin + ((p + (b - p) * fx) * (1 - fy) + (c + (d - c) * fx) * fy) * D.hstep;
+}
 function ground(x, y) {
+  let wA = 0, wB = 0;
+  if (state.fine && levels[4]) {
+    wA = inside(levels[4], x, y); if (wA >= 1) return levelH(levels[4], x, y) * state.vex;
+    wB = inside(levels[5], x, y); if (wB >= 1) return levelH(levels[5], x, y) * state.vex;
+  }
+  let h = groundBase(x, y);
+  if (state.detail && detail) {
+    const t = Math.min(Math.max((h + 700) / -500, 0), 1), wd = (1 - Math.max(wA, wB)) * t * t * (3 - 2 * t);
+    if (wd > 0) h += wd * detailH(x, y);
+  }
+  if (wA > 0) h += (levelH(levels[4], x, y) - h) * wA;
+  if (wB > 0) h += (levelH(levels[5], x, y) - h) * wB;
+  return h * state.vex;
+}
+function groundBase(x, y) {
   const [L0, L1, L2, LG] = levels, w2 = inside(L2, x, y);
-  if (w2 >= 1) return levelH(L2, x, y) * state.vex;
+  if (w2 >= 1) return levelH(L2, x, y);
   const w1 = inside(L1, x, y);
   let h;
   if (w1 >= 1) h = levelH(L1, x, y);
@@ -48,7 +71,7 @@ function ground(x, y) {
   }
   if (w1 > 0 && w1 < 1) h += (levelH(L1, x, y) - h) * w1;
   if (w2 > 0) h += (levelH(L2, x, y) - h) * w2;
-  return h * state.vex;
+  return h;
 }
 
 // ------------------------------------------------------------------ geometry
@@ -152,7 +175,9 @@ async function loadPhoto(P, unit) {
   if (bmp.width > max) bmp = await createImageBitmap(bmp, { resizeWidth: max, resizeHeight: max, resizeQuality: 'high' });
   const tex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, bmp); bmp.close();
+  if (P.gray) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, bmp);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, bmp);
+  bmp.close();
   gl.generateMipmap(gl.TEXTURE_2D);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   return { ...P, tex };
@@ -216,7 +241,7 @@ function drawScene(w, h, q, n, strip) {
   gl.uniform1f(u.uTanF, tanF); gl.uniform1f(u.uPix, 2 * tanF / h);
   gl.uniform1f(u.uR, R); gl.uniform1f(u.uHmaxT, meta.hmax * state.vex + 50);
   levels.forEach((L, i) => {
-    gl.uniform1i(u['uH' + i], i < 3 ? i : 5);
+    gl.uniform1i(u['uH' + i], LUNIT[i]);
     gl.uniform4f(u['uL' + i], L.x0, L.y0, L.cell, L.n); gl.uniform2f(u['uE' + i], L.hmin, L.hstep);
   });
   gl.uniform3fv(u.uSun, sun.v);
@@ -229,8 +254,10 @@ function drawScene(w, h, q, n, strip) {
   gl.uniform1f(u.uDetail, state.detail); gl.uniform1f(u.uAlpha, 1 / (n + 1)); gl.uniform1f(u.uVex, state.vex);
   gl.uniform1i(u.uMode, state.mode); gl.uniform1f(u.uBlur, Math.max(state.blur, q.blur || 0));   // while the view is moving, stones and fine grain are skipped
   gl.uniform1f(u.uSeed, (state.seed + n * 0.618) % 1); gl.uniform1f(u.uGrain, state.grain);
-  ['CG', 'C0', 'C2'].forEach((k, i) => {
-    const P = photos[i]; gl.uniform1i(u['u' + k], 7 + i);
+  gl.uniform1f(u.uFine, state.fine && levels[4] ? 1 : 0);
+  if (detail) { gl.uniform1i(u.uHD, 14); gl.uniform4f(u.uLD, 0, 0, detail.cell, detail.n); gl.uniform2f(u.uED, detail.hmin, detail.hstep); }
+  ['CG', 'C0', 'C2', 'C3', 'C4'].forEach((k, i) => {
+    const P = photos[i]; gl.uniform1i(u['u' + k], PUNIT[i]);
     // the 232 m Viking tone is mostly relief shading, useful from the air; near the ground it fades back
     const near = i === 1 ? 0.3 + 0.7 * Math.min(Math.max((cam.alt - cam.ground - 2000) / 60000, 0), 1) : 1;
     gl.uniform4f(u['u' + k + 'b'], P ? P.x0 : 0, P ? P.y0 : 0, P ? P.size : 1, P && state.photo && state.mode !== 1 ? P.strength * near : 0);
@@ -311,7 +338,7 @@ const SL = {
   lt: { to: v => v * 60, from: s => s / 60, key: 'lt' }, ls: { to: v => v, from: s => +s, key: 'ls' },
   tau: { ...logMap(0.1, 3), key: 'tau' }, fov: { to: v => v * 10, from: s => s / 10, key: 'fov' },
 };
-function syncSliders() { for (const k in SL) $('s-' + k).value = SL[k].to(state[k]); $('c-detail').checked = state.detail > 0; $('c-photo').checked = !!state.photo; $('c-clay').checked = state.mode === 1; $('c-ruler').checked = !!state.ruler; }
+function syncSliders() { for (const k in SL) $('s-' + k).value = SL[k].to(state[k]); $('c-detail').checked = state.detail > 0; $('c-photo').checked = !!state.photo; $('c-fine').checked = !!state.fine; $('c-clay').checked = state.mode === 1; $('c-ruler').checked = !!state.ruler; }
 function faceWall() { state.yaw = meta.track.az; }
 function bindUI() {
   for (const k in SL) $('s-' + k).addEventListener('input', e => {
@@ -322,6 +349,7 @@ function bindUI() {
   $('c-detail').addEventListener('change', e => { state.detail = e.target.checked ? 1 : 0; touch(); });
   $('c-clay').addEventListener('change', e => { state.mode = e.target.checked ? 1 : 0; touch(); });
   $('c-photo').addEventListener('change', e => { state.photo = e.target.checked ? 1 : 0; touch(); });
+  $('c-fine').addEventListener('change', e => { state.fine = e.target.checked ? 1 : 0; touch(); });
   $('c-ruler').addEventListener('change', e => { state.ruler = e.target.checked ? 1 : 0; touch(); });
   document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
     stopPlay(); Object.assign(state, { free: false, pitch: 4 }, JSON.parse(b.dataset.preset)); faceWall(); syncSliders(); touch();
@@ -402,12 +430,13 @@ async function boot() {
       say(`Loading Mars topography ${i + 1}/${meta.levels.length}…`);
       const L = meta.levels[i];
       if (L.n > max) throw new Error('GPU texture limit too small for the terrain tiles.');
-      levels.push(await loadLevel(L, i < 3 ? i : 5));
+      levels.push(await loadLevel(L, LUNIT[i]));
     }
     for (let i = 0; i < (meta.photos || []).length; i++) {
       say(`Loading orbital photographs ${i + 1}/${meta.photos.length}…`);
-      photos.push(await loadPhoto(meta.photos[i], 7 + i));
+      photos.push(await loadPhoto(meta.photos[i], PUNIT[i]));
     }
+    if (meta.detail) detail = await loadLevel(meta.detail, 14);
     say('Compiling renderer…'); await new Promise(r => setTimeout(r, 30));
     prog = program(VERT, FRAG); blit = program(VERT, BLIT);
     quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);

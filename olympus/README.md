@@ -24,9 +24,13 @@ Along the approach used here (heading 110°, across the lava plain at 22°N, 222
 
 Measured all the way round the volcano on the 200 m grid, the north-west sector is the tallest
 (up to 8.4 km), and nowhere is the scarp close to vertical at the scale the data resolves.
-It is a mountain front nearly the height of Everest above the sea, not a sheer face. Real
-cliff bands may exist at scales below 40 m; they are not in this data, so they are not in this
-picture. For comparison, the tallest mountain face on Earth (the Rupal Face of Nanga Parbat) is
+It is a mountain front nearly the height of Everest above the sea, not a sheer face.
+
+Finer data says the same. A HiRISE stereo terrain model with 1 m posts exists on the upper scarp
+30 km south of this approach (DTEEC_001432_2015_001630_2015). Measured over 1 m its slopes have a
+median of 19°, a 99th percentile of 51°, and only 0.2 % of the surface is steeper than 60°. HiRISE
+images show why: most of the wall is dust-mantled slope near the angle of repose, fluted by
+gullies, with dark rock outcropping in bands rather than standing as cliffs. For comparison, the tallest mountain face on Earth (the Rupal Face of Nanga Parbat) is
 about 4.6 km, and the tallest sheer drop (Mount Thor) about 1.25 km.
 
 Because the planet curves (radius 3,394 km here), the rim only clears the horizon about 200 km
@@ -44,6 +48,8 @@ plain. On a clear Martian day (dust optical depth 0.25) the wall is still lost i
 | Wide colour, 1.35 km | Viking Orbiter global colour mosaic, 925 m/px (USGS Astrogeology) | colour and brightness of the region from orbit |
 | Regional tone, 200 m | Viking Orbiter MDIM 2.1 image mosaic, 232 m/px (USGS Astrogeology) | flow textures, aureole and flank detail |
 | Scarp detail, 20 m | the CTX orthoimages that accompany the stereo models (NASA/JPL/MSSS, USGS Astrogeology ARD) | real surface detail on the wall |
+| Wall detail, 2.5 m, and 5 m relief | HiRISE images PSP_009238_2025 and ESP_016174_2025, 50 cm/px (NASA/JPL/University of Arizona, via USGS Astrogeology ARD) | 43 % of a 20 km square on the wall |
+| Plain detail, 1 m, and 2 m relief | HiRISE images ESP_011928_2025 and ESP_027567_2025, 25 cm/px (same source) | an 8 km square of plain on the approach, 11 to 20 km from the wall |
 | Absolute reflectance | Mars Express HRSC orbit 0143 blue/green/nadir/red reflectance of this plain (ESA/DLR/FU Berlin, via PDS Geosciences) | the dust's measured colour |
 
 Terrain. The CTX models were stacked per pixel (median, then quality-weighted mean of the
@@ -58,9 +64,24 @@ Photographs. The imagery is used as a ratio, not as a picture pasted on: each ph
 multiplies the measured dust reflectance by (image / its own regional mean), so absolute
 brightness and colour stay tied to the HRSC measurement while real spatial detail comes from
 the photographs. The CTX images are reduced to local contrast (image / its own 600 m blur),
-which removes exposure differences between orbits. The photographs carry the lighting of the
-moment they were taken (mid-afternoon for CTX, mostly from the west for Viking), which is why
-the film is lit at a similar local time.
+which removes exposure differences between orbits. Outside the two fine
+tiles the photographs still carry the lighting of the moment they were taken (mid-afternoon for
+CTX, mostly from the west for Viking).
+
+Fine relief from shading. Stereo terrain with 40 m posts resolves little below about 150 m, but
+the photographs show far smaller forms through their shading. Where an image is brighter than
+its surroundings the ground tilts toward the Sun; integrating that tilt along the Sun's direction
+gives height (photoclinometry). `pipeline/hi_build.py` does this for two tiles: a 20 km square of
+the wall at 5 m (CTX shading everywhere, HiRISE where the strips fall) and an 8 km square of the
+plain at 2 m (HiRISE). The Sun's azimuth for each image is fitted against the stereo terrain
+itself (correlation 0.45 to 0.85); its zenith angle is fixed at 55°, the value the smooth plain
+supports, because fitting it would exaggerate relief. Long wavelengths, and relief that runs along
+the Sun's direction (which shading cannot see), stay with the stereo terrain. The result adds
+0.4 to 2 m rms of relief: gullies, flow fronts, mounds and small craters. It is derived data, not
+measurement: albedo markings can masquerade as small slopes. In these tiles the photographs are
+divided by the shading the new terrain predicts, so what remains is albedo, and the Sun slider
+relights the relief properly. The HiRISE strips are not controlled; they were registered to the
+CTX mosaic by cross-correlation (shifts of 30 to 120 m).
 
 ## Rendering
 
@@ -83,7 +104,10 @@ the film is lit at a similar local time.
 
 ## What is not data
 
-* **Soil grain and stones** ("soil and stones" toggle). Nothing has landed here, and orbital
+* **Fine relief of the plain outside the HiRISE tile** ("modelled detail" toggle). Within 6 km
+  of the camera the low plain carries a 2 km sample of the real HiRISE-derived relief, repeated.
+  The texture of the ground is therefore real in character but not in position.
+* **Soil grain and stones** (same toggle). Nothing has landed here, and orbital
   data stops at 20 m, so the ground within a few hundred metres of the camera is a statistical
   model: fine soil roughness, and stones whose sizes and numbers follow the rock
   size-frequency model of Golombek & Rapp (1997) at 4 % rock cover. That is a low value,
@@ -93,8 +117,8 @@ the film is lit at a similar local time.
 * **The clear day.** The film uses optical depth 0.25 in northern winter (Ls 270°), chosen for
   the Sun's direction on this west-facing wall. That season is usually dustier; such a day
   would be exceptionally clear.
-* **Photo lighting.** Shadows baked into the orbital photographs do not move with the Sun
-  slider. "Orbital photos" off shows the terrain with uniform measured dust colour.
+* **Photo lighting.** Outside the fine tiles, shading baked into the orbital photographs does
+  not move with the Sun slider. "Orbital photos" off shows the terrain with uniform measured dust colour.
 * The film's ruler, comparison bars and labels are drawn over the render from the same camera
   and map coordinates, at true scale.
 
@@ -105,5 +129,7 @@ the film is lit at a similar local time.
 * terrain: `fetch_blend.py` (range-reads the Olympus window from the 11 GB global DEM),
   `ctx_index.py`, `ctx_mosaic.py`, `build_terrain.py`, `build_l2.py`, `build_global.py`;
 * photographs: `fetch_viking.py`, `build_color.py`, `ctx_image.py`;
+* fine tiles: `hi_register.py` (registers HiRISE to CTX), `hi_build.py wall` and `hi_build.py plain`
+  (relief from shading, photo layers), `build_fine_meta.py`;
 * output: `render_still.js` (headless stills through `window.OM.still`), `film.js` and
   `film_page.js` (the film, frame by frame; encode the frames with ffmpeg).

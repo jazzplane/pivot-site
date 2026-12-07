@@ -22,6 +22,10 @@ uniform float uR, uHmaxT;
 uniform sampler2D uH0, uH1, uH2, uH3;   // 400 m, 200 m, 40 m, and the wide 1.8 km level
 uniform vec4 uL0, uL1, uL2, uL3;      // x0, y0, cell, n
 uniform vec2 uE0, uE1, uE2, uE3;      // hmin, hstep
+uniform sampler2D uH4, uH5, uHD;        // fine levels from image shading: 5 m on the wall, 2 m on the plain; repeating 2 m sample
+uniform vec4 uL4, uL5, uLD;             // (uLD: 0, 0, cell, n)
+uniform vec2 uE4, uE5, uED;
+uniform float uFine;                    // 1 = use the fine levels
 uniform vec3 uSun;
 uniform float uTau, uHd, uZref;
 uniform vec3 uTauR, uOm, uG1;
@@ -32,6 +36,8 @@ uniform float uExpo, uStepRel, uDetail, uAlpha, uVex;
 uniform int uMaxSteps, uNA, uShSteps, uMode;
 uniform sampler2D uCG, uC0, uC2;    // photo textures: wide colour, regional tone, 20 m detail (all stored as ratio/2, north up)
 uniform vec4 uCGb, uC0b, uC2b;      // x0, y0, size (m), strength (0 = off)
+uniform sampler2D uC3, uC4;         // HiRISE layers on the wall (2.5 m) and the plain (1 m), shading removed
+uniform vec4 uC3b, uC4b;
 uniform float uBlur;                // metres the camera travels during one exposure
 uniform float uSeed, uGrain;
 uniform vec3 uRulP, uRulA;          // ruler base (world), axis
@@ -97,9 +103,9 @@ float inside(vec4 L, vec2 m){
   return smoothstep(0.0, 1.0, clamp(min(d.x, d.y)/0.04, 0.0, 1.0));
 }
 // height above the areoid at map position m; cell = grid spacing of the data used there
-float terrainHC(vec2 m, out float cell){
+float terrainBase(vec2 m, out float cell){
   float w2 = inside(uL2, m);
-  if (w2 >= 1.0){ cell = uL2.z; return bil(uH2, uL2, uE2, m)*uVex; }
+  if (w2 >= 1.0){ cell = uL2.z; return bil(uH2, uL2, uE2, m); }
   float w1 = inside(uL1, m);
   float h;
   if (w1 >= 1.0){ h = bil(uH1, uL1, uE1, m); cell = uL1.z; }
@@ -113,6 +119,32 @@ float terrainHC(vec2 m, out float cell){
     if (w1 > 0.0){ h = mix(h, bil(uH1, uL1, uE1, m), w1); cell = uL1.z; }
   }
   if (w2 > 0.0){ h = mix(h, bil(uH2, uL2, uE2, m), w2); cell = uL2.z; }
+  return h;
+}
+// fine relief for the plain outside the HiRISE strips: a real 2 km sample, repeated (modelled, part of "detail")
+float gDet = 0.0;                     // weight of that sample for the point being evaluated (fades with distance)
+float detailH(vec2 m){
+  vec2 u = m/uLD.z; vec2 f = floor(u), w = u - f; ivec2 n = ivec2(int(uLD.w)), i = ivec2(mod(f, uLD.w));
+  ivec2 j = ivec2((i.x + 1) % n.x, (i.y + 1) % n.y);
+  float a = fetchH(uHD, i, uED), b = fetchH(uHD, ivec2(j.x, i.y), uED);
+  float c = fetchH(uHD, ivec2(i.x, j.y), uED), d = fetchH(uHD, j, uED);
+  return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
+}
+float terrainHC(vec2 m, out float cell){
+  float wA = 0.0, wB = 0.0;
+  if (uFine > 0.0){
+    wA = inside(uL4, m);
+    if (wA >= 1.0){ cell = uL4.z; return bil(uH4, uL4, uE4, m)*uVex; }
+    wB = inside(uL5, m);
+    if (wB >= 1.0){ cell = uL5.z; return bil(uH5, uL5, uE5, m)*uVex; }
+  }
+  float h = terrainBase(m, cell);
+  if (gDet > 0.0){
+    float wd = gDet*(1.0 - max(wA, wB))*smoothstep(-700.0, -1200.0, h);   // the low plain only
+    if (wd > 0.0){ h += wd*detailH(m); cell = min(cell, 4.0); }
+  }
+  if (wA > 0.0){ h = mix(h, bil(uH4, uL4, uE4, m), wA); cell = uL4.z; }
+  if (wB > 0.0){ h = mix(h, bil(uH5, uL5, uE5, m), wB); cell = uL5.z; }
   return h*uVex;
 }
 float terrainH(vec2 m){ float c; return terrainHC(m, c); }
@@ -143,6 +175,7 @@ bool march(vec3 ro, vec3 rd, float t0, float tmax, out float tHit){
   float lo = t, hi = -1.0;
   for (int i = 0; i < uMaxSteps; i++){
     gRockT = t < 450.0 ? t : -1.0;
+    gDet = uDetail > 0.0 ? 1.0 - smoothstep(3000.0, 6000.0, t) : 0.0;
     float f = clearance(ro, rd, t, alt, cell);
     if (f < 0.0){ lo = t1; hi = t; break; }
     if (alt > uHmaxT && alt > palt) return false;
@@ -251,7 +284,10 @@ vec3 albedoAt(vec2 m, float fp){
   vec3 a = uAlb;
   if (uCGb.w > 0.0) a *= mix(vec3(1.0), photo(uCG, uCGb, m, fp), uCGb.w);
   if (uC0b.w > 0.0){ float w = inside(uL0, m); if (w > 0.0) a *= pow(photo(uC0, uC0b, m, fp).r, uC0b.w*w); }
-  if (uC2b.w > 0.0){ float w = inside(uL2, m); if (w > 0.0) a *= pow(photo(uC2, uC2b, m, fp).r, uC2b.w*w); }
+  float wf = 0.0;
+  if (uC3b.w > 0.0){ float w = inside(uL4, m); if (w > 0.0){ a *= pow(photo(uC3, uC3b, m, fp).r, uC3b.w*w); wf = w; } }
+  if (uC4b.w > 0.0){ float w = inside(uL5, m); if (w > 0.0){ a *= pow(photo(uC4, uC4b, m, fp).r, uC4b.w*w); wf = max(wf, w); } }
+  if (uC2b.w > 0.0){ float w = inside(uL2, m)*(1.0 - wf); if (w > 0.0) a *= pow(photo(uC2, uC2b, m, fp).r, uC2b.w*w); }
   return a;
 }
 
@@ -305,6 +341,7 @@ void main(){
     col = col*trans + insc;
   } else if (hit){
     vec3 p = ro + rd*tHit; vec2 m; float alt; mapPos(p, m, alt);
+    gDet = uDetail > 0.0 ? 1.0 - smoothstep(3000.0, 6000.0, tHit) : 0.0;
     float cell; float h = terrainHC(m, cell);
     float e = max(cell, tHit*uPix*1.5);
     vec3 nl = normalize(vec3(terrainH(m - vec2(e, 0.0)) - terrainH(m + vec2(e, 0.0)),

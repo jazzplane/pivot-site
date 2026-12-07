@@ -3,7 +3,7 @@
 // overlays is projected from the same map coordinates and camera as the render.
 window.FILM = (() => {
   const OM = window.OM, M = OM.meta, T = M.track, D2R = Math.PI / 180;
-  const LT = 14.75, LS = 270, TAU = 0.25, YAW = T.az;
+  const LT = 12.6, LS = 270, TAU = 0.25, YAW = T.az;
   const U = [Math.sin(YAW * D2R), Math.cos(YAW * D2R)], Nr = [U[1], -U[0]];      // along track, to the right of it
   const SHOTS = { A: [0, 7], push: [7, 12], B: [12, 25], down: [25, 36], run: [36, 88], end: [88, 96] };
   const DUR = SHOTS.end[1];
@@ -35,7 +35,10 @@ window.FILM = (() => {
   // --- cameras
   const camA = { d: 1100, alt: 1.3e6, look: [170e3, -160e3, 5e3], fov: 30 };
   const camB = { d: 345, alt: 3.0e5, look: [-25e3, 2e3, 0], fov: 40 };
-  const pitchRun = e => 3 + 10 * e * e;
+  const pitchRun = e => 3 + 10.5 * e * e;
+  // lens: long while the wall is far (a wide lens shrinks every mountain), widening as it fills the frame
+  const FOVK = [[150, 14], [60, 14], [20, 22], [8, 30], [2.5, 38]];
+  const fovRun = d => { const x = Math.log(Math.min(Math.max(d, 2.5), 150)); for (let i = 1; i < FOVK.length; i++) { const a = Math.log(FOVK[i - 1][0]), b = Math.log(FOVK[i][0]); if (x >= b) { let t = (a - x) / (a - b); t = t * t * (3 - 2 * t); return FOVK[i - 1][1] + (FOVK[i][1] - FOVK[i - 1][1]) * t; } } return 38; };
   const startPos = OM.trackPos(D0), startAlt = gAt(D0) + eyeAt(D0);
   const lookC = OM.aim(startPos[0], startPos[1], startAlt, YAW, pitchRun(0), 150e3);
   function orbitCam(c) {
@@ -65,10 +68,10 @@ window.FILM = (() => {
     if (k === 'down') {
       const s = sst(f), d = lerp(camB.d, D0, s), [mx, my] = OM.trackPos(d);
       const alt = startAlt + (camB.alt - startAlt) * Math.pow(1 - s, 2.6) + (gAt(d) - gAt(D0)) * (1 - s) * 0;
-      return { free: true, mx, my, eye: Math.max(alt - OM.ground(mx, my), 1.7), look: lerp3(camB.look, lookC, sst(Math.min(f * 1.25, 1))), fov: 40, yaw: YAW, pitch: 0, ruler: 0 };
+      return { free: true, mx, my, eye: Math.max(alt - OM.ground(mx, my), 1.7), look: lerp3(camB.look, lookC, sst(Math.min(f * 1.25, 1))), fov: lerp(40, fovRun(D0), sst(Math.min(Math.max((f - 0.45) / 0.55, 0), 1))), yaw: YAW, pitch: 0, ruler: 0 };
     }
     const [d, e] = k === 'run' ? runD(f) : [D1, 1];
-    return { key: k === 'end' ? 'end' : undefined, free: false, look: null, d, eye: eyeAt(d), yaw: YAW, pitch: pitchRun(e), fov: 40, ruler: 0 };
+    return { key: k === 'end' ? 'end' : undefined, free: false, look: null, d, eye: eyeAt(d), yaw: YAW, pitch: pitchRun(e), fov: fovRun(d), ruler: 0 };
   }
 
   // --- drawing helpers
@@ -260,13 +263,14 @@ window.FILM = (() => {
   }
   function overRun(d, f, sk) {
     hudRun(d, sk, ramp(f, 0.0, 0.03));
-    caption(['150 km out. The rim is already above the horizon, but 150 km of dusty air hides it.', 'Eye level, 2 m above the plain. Mid-afternoon in northern winter, on a clear day.'], band(-d, -151, -150.5, -134, -128) * ramp(f, 0.005, 0.04));
+    caption(['150 km out. The rim is already above the horizon, but 150 km of dusty air hides it.', 'Eye level, 2 m above the plain, through a long lens. Midday in northern winter, on a clear day.'], band(-d, -151, -150.5, -134, -128) * ramp(f, 0.005, 0.04));
     caption(['The wall surfaces through the haze.', 'Still 100 km away.'], band(-d, -124, -119, -105, -101));
     caption(['The summit is 360 km beyond that rim and 14.6 km higher.', 'From this plain it never comes into view.'], band(-d, -98, -94, -82, -78));
     ruler(d, band(-d, -76, -70, -27, -23));
     comparisons(band(-d, -67, -61, -32, -27));
     caption(['Earth, at true scale, standing at the distance of the rim'], band(-d, -65, -60, -34, -29));
-    caption(['Not a sheer cliff: a mountain front 8 km high.', 'Mean slope 25°, steepest pitches 40 to 50°.'], band(-d, -22, -20, -12.5, -11));
+    caption(['Not a sheer cliff: a mountain front 8 km high.', 'Mean slope 25°, steepest pitches 40 to 50°.'], band(-d, -22, -20, -18.2, -17.4));
+    caption(['This stretch of plain was photographed by HiRISE at 25 cm per pixel.', 'The ground relief here is recovered from the shading in that image.'], band(-d, -17, -16.2, -12.4, -11.4));
     ladder(ramp(-d, -11, -9.5));
     caption(['Each rung is one kilometre of climb.', 'El Capitan would fit between any two of them.'], band(-d, -9.3, -8.3, -4.2, -3.6));
   }
@@ -278,7 +282,7 @@ window.FILM = (() => {
     text("Earth's tallest mountain face, the Rupal Face of Nanga Parbat, is 4.6 km.", 70 * K, H - 156 * K, { size: 23, weight: 400, alpha: al });
     const a2 = ramp(tt, 2.2, 3.4);
     text('Topography: MOLA (NASA/GSFC), HRSC and MOLA blended model and CTX stereo models (USGS Astrogeology, ESA/DLR/FU Berlin, NASA/JPL/MSSS).', 70 * K, H - 100 * K, { size: 16, weight: 400, alpha: a2, color: '#e9d6c0' });
-    text('Surface colour and detail: Viking Orbiter and CTX photographs, calibrated to Mars Express HRSC. Sky: dust-scattering model, optical depth 0.25. Stones and soil grain are modelled.', 70 * K, H - 76 * K, { size: 16, weight: 400, alpha: a2, color: '#e9d6c0' });
+    text('Surface colour and fine relief: Viking Orbiter, CTX and HiRISE photographs, calibrated to Mars Express HRSC. Sky: dust-scattering model, optical depth 0.25. Stones and soil grain are modelled.', 70 * K, H - 76 * K, { size: 16, weight: 400, alpha: a2, color: '#e9d6c0' });
     text('Rendered entirely in code, at true scale. No generated imagery.', 70 * K, H - 52 * K, { size: 16, weight: 600, alpha: a2 });
   }
 
