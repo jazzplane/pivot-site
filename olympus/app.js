@@ -15,7 +15,7 @@ const DUST = {
 };
 
 const state = {
-  d: 30, eye: 1.7, yaw: 0, pitch: 5, fov: 40, lt: 13.5, ls: 270, tau: 0.25,
+  d: 30, eye: 1.7, yaw: 0, pitch: 5, fov: 40, lt: 14.75, ls: 270, tau: 0.25,
   detail: 1, mode: 0, vex: 1, ev: 0, ruler: 0, free: false, mx: 0, my: 0, look: null, photo: 1, blur: 0, seed: 0, grain: 1.6,
 };
 let meta, levels = [], photos = [], R = 3394000, prog, blit, quad, accum = null, lut = null, lutKey = '';
@@ -303,7 +303,7 @@ function updateHud(sun) {
   $('v-fov').textContent = fmt(2 * Math.atan(Math.tan(state.fov * D2R / 2) * canvas.width / canvas.height) / D2R) + '° wide';
   drawMap();
 }
-const seasonName = ls => ['northern spring', 'northern summer', 'northern autumn', 'northern winter'][Math.floor(((ls % 360) + 360) % 360 / 90)];
+const seasonName = ls => ['N spring', 'N summer', 'N autumn', 'N winter'][Math.floor(((ls % 360) + 360) % 360 / 90)];
 
 const logMap = (lo, hi) => ({ to: v => Math.log(v / lo) / Math.log(hi / lo) * 1000, from: s => lo * Math.pow(hi / lo, s / 1000) });
 const SL = {
