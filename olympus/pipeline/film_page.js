@@ -4,7 +4,7 @@
 window.FILM = (() => {
   const OM = window.OM, M = OM.meta, T = M.track, D2R = Math.PI / 180;
   const SITE = new URLSearchParams(location.search).get('site') || '';
-  const ECHUS = { d: 8, pitch: 10, fov: 40, lt: 12.5, ls: 270, lines: ['Echus Chasma'], rulerKm: 4 };
+  const ECHUS = { d: 8, pitch: 8, fov: 45, lt: 16.8, ls: 90, rulerKm: 5, lines: ['Echus Chasma, south wall', '4.5 km from floor to rim, in 9 km.', "Often called the tallest cliffs on Mars. Steeper than Olympus at 27°, but half the height, and no sheer face over about 125 m."] };
   const LT = SITE ? ECHUS.lt : 9.0, LS = SITE ? ECHUS.ls : 90, TAU = 0.25, YAW = T.az;
   const U = [Math.sin(YAW * D2R), Math.cos(YAW * D2R)], Nr = [U[1], -U[0]];      // along track, to the right of it
   const SHOTS = { A: [0, 7], push: [7, 12], B: [12, 25], down: [25, 36], run: [36, 88], end: [88, 99], echus: [99, 109] };

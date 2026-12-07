@@ -7,7 +7,10 @@ elevation data, coloured by real spacecraft imagery and lit by a computed dusty 
 
 * `index.html` is the interactive viewer. Open it from any static web server (needs WebGL 2).
 * `pipeline/film.js` renders the film: a view from orbit that diagrams the mountain and the
-  approach, a descent to the plain, and the 150 km approach to the wall with height markers.
+  approach, a descent to the plain, the 150 km approach to the wall with height markers, a pan
+  to a real cliff band at its foot, and a closing comparison with Echus Chasma.
+* `index.html?site=echus` shows the south wall of Echus Chasma from its floor (terrain in
+  `data-echus/`, same layout as `data/`).
 
 ## What the data says
 
@@ -40,6 +43,24 @@ Because the planet curves (radius 3,394 km here), the rim only clears the horizo
 out, and the 21.2 km summit, about 370 km behind the rim, never comes into view from this
 plain. On a clear Martian day (dust optical depth 0.25) the wall is still lost in haze at
 150 km and surfaces at roughly 100 km.
+
+## Echus Chasma, for comparison
+
+Echus Chasma is often credited with the tallest cliffs on Mars, about 4 km. Measured the same way
+(`pipeline/echus_measure.py`), its walls are tall and steep but not sheer:
+
+| | Tallest wall, 0.3°S 280.8°E | South wall shown here, 0.9°S 280.8°E |
+|---|---|---|
+| Relief, floor to rim | 5.07 km | 4.53 km |
+| Horizontal run | 9.5 km | 9.0 km |
+| Mean slope | 28° | 27° |
+| Finest terrain | 200 m | CTX stereo 20 m; HiRISE stereo 1 m on the upper wall |
+| Tallest continuous face steeper than 50° | not resolvable | 125 m (CTX), 52 m (HiRISE strip) |
+
+The wall is steeper than the Olympus scarp at every scale (median slope 29 to 30°, against 19°)
+and about half as high. Nothing on the 200 m grid exceeds 47°; a vertical face taller than about
+400 m would show there. Stereo models smooth true verticals, and the HiRISE strip covers only
+5 km of the upper wall, so short cliffs of 100 to 200 m are plausible where fine data is missing.
 
 ## Data
 
@@ -137,5 +158,8 @@ orthoimage at r = 0.75.
 * photographs: `fetch_viking.py`, `build_color.py`, `ctx_image.py`;
 * fine tiles: `hi_register.py` (registers HiRISE to CTX), `hi_build.py north` and `hi_build.py foot`
   (HiRISE stereo terrain, relief from shading, photo layers), `build_fine_meta.py`;
+* Echus Chasma: the `echus_*.py` scripts, in the order listed in `echus_common.py`'s header or the
+  commit that added them (fetch, CTX index and mosaic, terrain, global level, Viking, CTX
+  photographs, meta, measurement);
 * output: `render_still.js` (headless stills through `window.OM.still`), `film.js` and
   `film_page.js` (the film, frame by frame; encode the frames with ffmpeg).

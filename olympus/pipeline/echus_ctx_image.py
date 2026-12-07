@@ -10,11 +10,8 @@ from PIL import Image
 from echus_common import *
 N, CELL = 8192, 20.0; X0, Y0 = L2C[0] - 81920.0, L2C[1] - 81920.0      # texture covers the 40 m tile
 good = sorted(json.load(open(E + "/work/ctx_good.json")), key=lambda o: -o["q"])
-jobs = []; seen = set()
-for o in good:                                                         # one orthoimage per CTX image, from its best pair
-    for im in o["name"].split("__"):
-        if im not in seen: seen.add(im); jobs.append((im, o["url"].rsplit("/", 1)[0] + "/" + im + ".ortho.tif", o["q"]))
-print(len(jobs), "images from", len(good), "pairs")
+jobs = [(o["name"].split("__")[0], o["url"].rsplit("/", 1)[0] + "/" + o["name"].split("__")[0] + ".ortho.tif", o["q"]) for o in good]
+print(len(jobs), "orthoimages, one per stereo pair (its first image, over the pair's overlap)")
 def load(j):
     im, url, q = j; err = None
     for _ in range(4):

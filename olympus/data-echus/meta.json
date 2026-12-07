@@ -1,0 +1,96 @@
+{
+ "R": 3396000.0,
+ "lat0": -0.85,
+ "lon0": 280.76,
+ "levels": [
+  {
+   "file": "l0.png",
+   "n": 2048,
+   "cell": 400.0,
+   "x0": -409400.0,
+   "y0": -329400.0,
+   "hmin": -4767.0,
+   "hstep": 1.0,
+   "hmax": 5450.57080078125
+  },
+  {
+   "file": "l1.png",
+   "n": 2048,
+   "cell": 200.0,
+   "x0": -204700.0,
+   "y0": -204700.0,
+   "hmin": -4540.0,
+   "hstep": 1.0,
+   "hmax": 5461.7861328125
+  },
+  {
+   "file": "l2.png",
+   "n": 4096,
+   "cell": 40.0,
+   "x0": -81900.0,
+   "y0": -61900.0,
+   "hmin": -4551.0,
+   "hstep": 0.25,
+   "hmax": 4492.734375
+  },
+  {
+   "file": "lg.png",
+   "n": 3072,
+   "cell": 1800.0,
+   "x0": -2763900.0,
+   "y0": -2763900.0,
+   "hmin": -5684.0,
+   "hstep": 1.0,
+   "hmax": 18193.326171875
+  }
+ ],
+ "zref": -990.0,
+ "hmax": 18193.326171875,
+ "albedo": [
+  0.3062,
+  0.1683,
+  0.0665
+ ],
+ "track": {
+  "bx": 0.0,
+  "by": -800.0,
+  "az": 180.0,
+  "footElev": -964,
+  "rimElev": 3569,
+  "rimDist": 9040
+ },
+ "sources": [
+  "MOLA MEGDR gridded topography, 128 and 16 px/deg (NASA/GSFC; Smith et al. 2001)",
+  "HRSC+MOLA blended DEM v2, 200 m (USGS Astrogeology; Fergason et al. 2018)",
+  "MRO CTX stereo DTMs and orthoimages, 20 m (NASA/JPL/MSSS; USGS Astrogeology Analysis Ready Data), 176 pairs",
+  "Viking Orbiter global colour mosaic 925 m and MDIM 2.1 mosaic 232 m (USGS Astrogeology)",
+  "Surface reflectance: Mars Express HRSC orbit 0143 colour channels (ESA/DLR/FU Berlin), measured on the Olympus Mons dust plain, scaled here by the Viking colour ratio"
+ ],
+ "ctxCoverage": 0.5147484540939331,
+ "photos": [
+  {
+   "file": "cg.jpg",
+   "x0": -2764800.0,
+   "y0": -2764800.0,
+   "size": 5529600.0,
+   "strength": 1.0
+  },
+  {
+   "file": "c0.jpg",
+   "x0": -409600.0,
+   "y0": -329600.0,
+   "size": 819200.0,
+   "strength": 0.8,
+   "gray": true
+  },
+  {
+   "file": "c2.jpg",
+   "x0": -81920.0,
+   "y0": -61920.0,
+   "size": 163840.0,
+   "strength": 1.25,
+   "gray": true
+  }
+ ],
+ "ctxPhotoCoverage": 0.5381087064743042
+}
