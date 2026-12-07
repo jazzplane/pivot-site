@@ -17,7 +17,7 @@ window.FILM = (() => {
   const COMP = [                                             // true-scale comparisons, metres
     { name: 'El Capitan', sub: '0.9 km of granite', h: 914, off: -11500 },
     { name: 'Grand Canyon', sub: '1.9 km, rim to river', h: 1857, off: -5000 },
-    { name: 'Rupal Face, Nanga Parbat', sub: "4.6 km, Earth's tallest mountain face", h: 4600, off: 12000 },
+    { name: 'Rupal Face, Nanga Parbat', sub: "4.6 km, Earth's tallest mountain face", h: 4600, off: 12000, left: true },
     { name: 'Mount Everest', sub: '8.85 km, sea level to summit', h: 8849, off: 6000 },
   ];
   const sst = x => { x = Math.min(Math.max(x, 0), 1); return x * x * x * (x * (6 * x - 15) + 10); };
@@ -236,7 +236,7 @@ window.FILM = (() => {
   function comparisons(al) {
     if (al <= 0.003) return;
     COMP.forEach(c => {
-      const x = RIMP[0] + Nr[0] * c.off, y = RIMP[1] + Nr[1] * c.off, left = c.off < 0, sg = left ? -1 : 1;
+      const x = RIMP[0] + Nr[0] * c.off, y = RIMP[1] + Nr[1] * c.off, left = c.left !== undefined ? c.left : c.off < 0, sg = left ? -1 : 1;
       const a = P(x, y, T.footElev), b = P(x, y, T.footElev + c.h);
       if (a[2] <= 0) return;
       line([a, b], { width: 5, alpha: al, color: '#fffaf2' });
